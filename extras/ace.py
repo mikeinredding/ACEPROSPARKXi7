@@ -21,6 +21,9 @@ class BunnyAce:
         self.variables = self.printer.lookup_object('save_variables').allVariables
 
         self.serial_name = config.get('serial', '/dev/ttyACM0')
+        # serial_override: open this exact path instead of auto-detecting a
+        # port whose description contains "ACE" (needed for virtual ports)
+        self.serial_override = config.get('serial_override', None)
         self.baud = config.getint('baud', 115200)
         splitter_sensor_pin = config.get('splitter_sensor_pin', None)
         extruder_sensor_pin = config.get('extruder_sensor_pin', None)
@@ -247,12 +250,25 @@ class BunnyAce:
             self.lock = False
             self.gcode.respond_info('Invalid data from ACE PRO (CRC)')
 
-        ret = json.loads(payload.decode('utf-8'))
-        id = ret['id']
+        try:
+            ret = json.loads(payload.decode('utf-8'))
+        except ValueError:
+            self.lock = False
+            self.gcode.respond_info('Invalid data from ACE PRO (JSON)')
+            return eventtime + 0.1
+        id = ret.get('id')
         if id in self._callback_map:
             callback = self._callback_map.pop(id)
-            callback(self=self, response=ret)
-            self.lock = False
+            try:
+                callback(self=self, response=ret)
+            except Exception as e:
+                # This runs inside Klipper's reactor: an exception escaping
+                # from here shuts Klipper down. Report it instead.
+                logging.exception('ACE: error in response handler')
+                self._last_error = str(e)
+                self.gcode.respond_raw('!! ' + str(e))
+            finally:
+                self.lock = False
         return eventtime + 0.1
 
     def _writer(self, eventtime):
@@ -309,14 +325,22 @@ class BunnyAce:
 
 
     def _handle_disconnect(self):
-        logging.info('ACE: Closing connection to ' + self.serial_name)
-        self._serial.close()
+        logging.info('ACE: Closing connection to ' + str(self.serial_override or self.serial_name))
+        # Klipper can disconnect before the ACE ever connected (e.g. an MCU
+        # config reset at startup): nothing may be open or registered yet.
+        if self._serial is not None:
+            try:
+                self._serial.close()
+            except Exception:
+                pass
         self._connected = False
-        self.reactor.unregister_timer(self.writer_timer)
-        self.reactor.unregister_timer(self.reader_timer)
-        # Stop endless spool monitoring
-        if hasattr(self, 'endless_spool_timer'):
-            self.reactor.unregister_timer(self.endless_spool_timer)
+        for name in ('writer_timer', 'reader_timer', 'connect_timer', 'endless_spool_timer'):
+            t = getattr(self, name, None)
+            if t is not None:
+                try:
+                    self.reactor.unregister_timer(t)
+                except ValueError:
+                    pass  # already unregistered
 
         self._queue = None
         self._main_queue = None
@@ -404,10 +428,10 @@ class BunnyAce:
     def _create_mmu_sensor(self, config, pin, name):
         section = "filament_switch_sensor %s" % name
         config.fileconfig.add_section(section)
-        if name is "extruder_sensor" or "toolhead_sensor":
+        if name == "extruder_sensor" or name == "toolhead_sensor":
             config.fileconfig.set(section, "switch_pin", pin)
             config.fileconfig.set(section, "pause_on_runout", "False")
-        if name is "splitter_sensor":
+        if name == "splitter_sensor":
             config.fileconfig.set(section, "switch_pin", pin)
             config.fileconfig.set(section, "pause_on_runout", "False")
             config.fileconfig.set(section, "pause_delay", "5.0")
@@ -435,13 +459,18 @@ class BunnyAce:
             self._serial.close()
             self._connected = False
 
-        self.reactor.unregister_timer(self.reader_timer)
-        self.reactor.unregister_timer(self.writer_timer)
+        for name in ('reader_timer', 'writer_timer'):
+            t = getattr(self, name, None)
+            if t is not None:
+                try:
+                    self.reactor.unregister_timer(t)
+                except ValueError:
+                    pass
 
     def _connect(self, eventtime):
 
         try:
-            port = self.find_com_port('ACE')
+            port = self.serial_override or self.find_com_port('ACE')
             if port is None:
                 return eventtime + 1
             self.gcode.respond_info('Try connecting')
