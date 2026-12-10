@@ -98,14 +98,25 @@ with a real ACE passed through (usbipd-win -> WSL -> scribbler).
 
 ## Slicing
 
-Creality Print's / OrcaSlicer's i7 profile (from Creality Print 7.1) drives
-colour changes with Creality's CFS command `M8200` (`P`, `R`, `C`, `L`, `O`)
-around `T[next_extruder]`, and `START_PRINT` also calls `M8200 P`. With no CFS
-these will most likely fail. Plan (not done yet): override `M8200` with a no-op
-(`rename_existing: M8201`) so `T[n]` does the whole change, reduce
-`_ACE_POST_TOOLCHANGE`'s purge (the slicer flushes after `T[n]`), and start
-multi-colour jobs from Fluidd rather than Creality Print's Send. Single-colour
-jobs are unaffected.
+Creality Print's / Creality Cloud's / OrcaSlicer's i7 profile (from Creality
+Print 7.1) drives colour changes with Creality's CFS macro `M8200` around
+`T[next_extruder]`: `M8200 P S<next>` (prepare), `M8200 R [E-<mm>]` (pull back),
+`M8200 C S0` (cut), `M8200 L I<next>` (load), `T<next>`, `M8200 O` (done). The
+**start G-code always sends `M8200 P` and `T[initial]` too, even for one colour**.
+
+`ace.cfg` therefore replaces Creality's `M8200` (a macro in `box.cfg`; a section
+with the same name loaded later wins, and its `variable_tnn` is kept) with one
+that does nothing - `T0`-`T3` do the whole change on the ACE - and prints
+`ACE: colour change to slot N coming` on `M8200 P`. `_ACE_POST_TOOLCHANGE` only
+purges for toolchanges by hand; during a print the slicer's own flush after
+`T<n>` does it.
+
+Still to try: a real two-colour job sliced with the stock profile, exported and
+started from Fluidd (Creality's `START_PRINT` calls `BOX_START_PRINT`,
+`BOX_GO_TO_EXTRUDE_POS` and `BOX_NOZZLE_CLEAN`; these should be fine, as the i7
+is also sold without a CFS). Sending from Creality Print / Creality Cloud goes
+through Creality's own software, which may expect a CFS slot mapping for
+multi-colour jobs - to be tried on a real printer.
 
 ## Known issues / to do
 
@@ -113,7 +124,7 @@ jobs are unaffected.
   the wait for the sensor while loading - a stuck filament loops forever.
 - The fake ACE does not yet copy two behaviours from `PROTOCOL.md`: reconnect
   after 3 s without a complete frame, and freezing on frames over 1024 bytes.
-- `M8200` shim and a real sliced multi-colour test.
+- A real sliced multi-colour test (the `M8200` shim is in place).
 
 ## Testing in the emulator
 
