@@ -118,7 +118,37 @@ is also sold without a CFS). Sending from Creality Print / Creality Cloud goes
 through Creality's own software, which may expect a CFS slot mapping for
 multi-colour jobs - to be tried on a real printer.
 
+## Filament sensor and print start
+
+The i7's one filament sensor (`!nozzle_mcu:PA1`) is shared by Creality's
+`[filament_switch_sensor filament_sensor]` (pauses on runout) and the driver's
+three sensors. Creality's sensor code (a modified `filament_switch_sensor.py`)
+acts only on a change, present -> absent, while printing.
+
+- **During a toolchange** the unload empties the sensor on purpose, which would
+  pause the print. `_ACE_PRE_TOOLCHANGE` disables `filament_sensor` and
+  `splitter_sensor` (`SET_FILAMENT_SENSOR ... ENABLE=0`; a disabled sensor still
+  tracks presence, so the driver can read it) and `_ACE_POST_TOOLCHANGE`
+  re-enables them.
+- **At print start** Creality's `virtual_sdcard` (`rack_prepare`) checks the
+  sensor before any of the file's G-code runs, and pauses (`key358 filament
+  switch sensor runout`) unless filament is detected or a CFS is enabled. With
+  the ACE nothing may be loaded yet, so `ace.cfg` takes over
+  `SDCARD_PRINT_FILE` (how Fluidd, Mainsail and Moonraker start prints): if no
+  slot is loaded it loads the active one, or the first ready one, then starts
+  the print.
+- **A real runout** during a print: Creality's sensor pauses as before; the
+  driver's `splitter_sensor` calls `FILAMENT_RUNOUT_HANDLER`, which only reports.
+
 ## Known issues / to do
+
+- If a toolchange fails midway, the sensors stay disabled until the next
+  successful toolchange (or a Klipper restart).
+- Endless spool and Creality's runout pause both act on a runout; with endless
+  spool on, Creality's pause still fires. Not yet handled.
+- Prints started from the i7's touchscreen or Creality Print/Cloud may not go
+  through `SDCARD_PRINT_FILE`, so the print-start load may not happen there -
+  load a slot (`T0`...) first.
 
 - **No timeout on the unload loop** (`while extruder_sensor present: ...`) or on
   the wait for the sensor while loading - a stuck filament loops forever.
