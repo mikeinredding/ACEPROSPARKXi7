@@ -63,6 +63,9 @@ Klipper and runs it against the fake ACE (20 checks, incl. a full toolchange).
   the CFS and the ACE can't be used on the same printer.
 - **Cutting** reuses Creality's own `BOX_MOVE_TO_CUT` (as their `DO_CUT` macro
   does), so the self-check's calibrated `cut_pos_x` is used.
+- **Fluidd tool buttons** are coloured with each slot's spool colour and the
+  loaded slot is highlighted (`_ACE_UPDATE_TOOL_BUTTONS`, after every `T<n>` and
+  every 10 s).
 - **Purge** uses Creality's `PRINTER_PARAM` `extrude_position` / `max_y_position`.
 - **Lengths** (`toolchange_load_length: 500`, sensor at ~450 mm,
   `toolchange_retract_length: 100`) are placeholders - measure on the real
