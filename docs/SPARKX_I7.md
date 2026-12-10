@@ -132,20 +132,19 @@ alias scribbler=~/scribbler/squashfs-root/usr/bin/scribbler
 
 1. Build the golden printer (wizard: SPARKX i7, recipe `sparkx-stock`, Shell on),
    then `scribbler create i7-ace from=sparkx-i7-stock` and start it.
-2. Copy files in and start the fake ACE (the i7 has no `nohup`):
+2. From this repository in WSL, copy everything in, start the fake ACE and run
+   the installer (`install.sh --emulator`), then wait for Klipper:
    ```bash
-   scribbler push i7-ace tools/fake_ace.py extras/ace.py /tmp/
-   scribbler adb i7-ace 'cp /tmp/ace.py /usr/share/klipper/klippy/extras/ace.py'
-   scribbler adb i7-ace '(trap "" HUP; exec python3 /tmp/fake_ace.py --no-console --link /tmp/ttyACE0 --slot 0:PLA:255,0,0 --slot 1:PETG:0,0,255 --slot 2:PLA:255,255,255 --state-file /tmp/fake_ace_state.json) </dev/null >/tmp/fake_ace.log 2>&1 &'
+   tools/emulator_setup.sh i7-ace
    ```
-3. Config: push `ace.cfg` to `/mnt/UDISK/printer_data/config/`, add
-   `nozzle_mcu:PA1` to `[duplicate_pin_override]`, add `[include ace.cfg]` just
-   above the SAVE_CONFIG block, `touch ace_vars.cfg`, then
-   `/etc/init.d/klipper restart` (a `FIRMWARE_RESTART` keeps the old `ace.py`
-   in memory).
-4. In WSL, link the fake ACE to the i7's filament sensor and leave it running:
+   By hand instead: push `install.sh`, `ace.cfg` and `extras/ace.py` to the
+   printer, start `tools/fake_ace.py` there (the i7 has no `nohup`: use
+   `(trap "" HUP; exec python3 ...) &`), and run `sh install.sh --emulator`.
+   Restart Klipper with `/etc/init.d/klipper restart` - a `FIRMWARE_RESTART`
+   keeps the old `ace.py` in memory.
+3. In WSL, link the fake ACE to the i7's filament sensor and leave it running:
    `python3 tools/ace_sensor_bridge.py i7-ace 450`
-5. Fluidd is at the launcher's web port (`scribbler status i7-ace`,
+4. Fluidd is at the launcher's web port (`scribbler status i7-ace`,
    `"web_port"`), e.g. http://127.0.0.1:8407/. Try `ACE_STATUS`, `T0`, `T1`,
    `ACE_CHANGE_TOOL TOOL=-1`. The ACE's side: `scribbler adb i7-ace 'tail /tmp/fake_ace.log'`.
 

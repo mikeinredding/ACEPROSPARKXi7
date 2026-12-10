@@ -35,10 +35,42 @@ This project builds on the work of others:
 
 ## 🚀 Getting started
 
-There is no installer for the i7 yet. To try it in the emulator, follow
-**[docs/SPARKX_I7.md → Testing in the emulator](docs/SPARKX_I7.md#testing-in-the-emulator)**.
+### On a SPARKX i7
 
-To run the offline test (any computer with Python 3 and pyserial):
+Root access must be on (touchscreen: Settings → *Root account information*). Copy this
+repository to the printer, for example from a PC:
+
+```bash
+scp -r ACEPROSPARKXi7 root@<printer-ip>:/mnt/UDISK/
+```
+
+then on the printer (SSH as root):
+
+```bash
+cd /mnt/UDISK/ACEPROSPARKXi7
+sh install.sh          # install or update, then restarts Klipper
+sh install.sh -u       # uninstall
+```
+
+The installer copies the driver into Klipper, installs `ace.cfg` (an existing one is kept;
+the new version is written as `ace.cfg.new` unless you add `--force-config`), adds the
+shared sensor pin to `[duplicate_pin_override]` and `[include ace.cfg]` to `printer.cfg`
+(only if they're missing), and backs up `printer.cfg` first. **Remember:** on a stock i7 a
+real ACE most likely won't get a serial port yet — see [the USB problem](docs/SPARKX_I7.md#the-usb-problem-on-a-real-i7).
+
+### In the emulator
+
+With an emulated i7 running in [scribbler](https://github.com/destinal/scribbler) (set-up in
+[docs/SPARKX_I7.md](docs/SPARKX_I7.md#testing-in-the-emulator)), from this repository in WSL/Linux:
+
+```bash
+tools/emulator_setup.sh i7-ace            # copies everything in, starts the fake ACE, installs
+python3 tools/ace_sensor_bridge.py i7-ace # leave running; then T0 in Fluidd
+```
+
+### Offline test
+
+Any computer with Python 3 and pyserial:
 
 ```bash
 pip install pyserial

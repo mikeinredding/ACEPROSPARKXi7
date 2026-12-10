@@ -27,6 +27,7 @@ import argparse
 import json
 import os
 import select
+import signal
 import struct
 import sys
 import termios
@@ -454,6 +455,8 @@ def main():
     args = ap.parse_args()
 
     ace = FakeAce(args)
+    # stopped with kill/SIGTERM: clean up the port link too (via finally below)
+    signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
     port = Port(args.link)
     port.open()
     log("type 'help' for commands" if not args.no_console else "console disabled")
