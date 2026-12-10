@@ -25,7 +25,7 @@ This project builds on the work of others:
 |---|---|
 | `extras/ace.py` | The Klipper driver (goes in `klippy/extras/`). Changes from upstream: `serial_override:` option; no crash when Klipper disconnects before the ACE has connected; ACE error replies no longer shut Klipper down |
 | `extras/temperature_ace.py` | ACE dryer temperature as a Klipper temperature sensor (from upstream; not yet tried on the i7) |
-| `ace.cfg` | i7 configuration: driver settings, `T0`–`T3` (taken over from Creality's box module), cut/purge/heat macros using the i7's own cutter and purge spot |
+| `ace.cfg` | i7 configuration: driver settings, `T0`–`T3` (taken over from Creality's box module), cut/purge/heat macros using the i7's own cutter and purge spot, and an `M8200` replacement so Creality Print / Creality Cloud G-code drives the ACE |
 | `tools/fake_ace.py` | A fake ACE Pro on a virtual serial port (same framing, methods and errors), with commands to inject faults — for testing without hardware |
 | `tools/ace_sensor_bridge.py` | Links the fake ACE to the emulated i7's filament sensor in scribbler |
 | `tests/test_with_driver.py` | Runs `extras/ace.py` in a minimal mock of Klipper against the fake ACE (20 checks, incl. a full toolchange) |
