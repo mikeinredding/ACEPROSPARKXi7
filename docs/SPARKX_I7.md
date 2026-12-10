@@ -57,9 +57,10 @@ Klipper and runs it against the fake ACE (20 checks, incl. a full toolchange).
 - **`[save_variables]`** does not exist on the i7; `ace.cfg` adds it.
 - **`T0`-`T3` are already registered by Creality's box (CFS) module** (without
   help text, so they don't show in command lists). `ace.cfg` takes them over
-  with `rename_existing: T100`-`T103` (Klipper only allows renaming a
-  letter+number command to another letter+number name). With this, the CFS and
-  the ACE can't be used on the same printer.
+  with `rename_existing: M9100`-`M9103` (Klipper only allows renaming a
+  letter+number command to another letter+number name; `T100`-`T103` would
+  work too, but Fluidd shows a tool button for every `T<number>`). With this,
+  the CFS and the ACE can't be used on the same printer.
 - **Cutting** reuses Creality's own `BOX_MOVE_TO_CUT` (as their `DO_CUT` macro
   does), so the self-check's calibrated `cut_pos_x` is used.
 - **Purge** uses Creality's `PRINTER_PARAM` `extrude_position` / `max_y_position`.

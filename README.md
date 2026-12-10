@@ -58,7 +58,7 @@ python3 tests/test_with_driver.py
 ### Basic operations
 | Command | Description | Parameters |
 |---------|-------------|------------|
-| `T0` … `T3` | Change to that slot (on the i7, Creality's own versions stay available as `T100`–`T103`) | – |
+| `T0` … `T3` | Change to that slot (on the i7, Creality's own versions stay available as `M9100`–`M9103`) | – |
 | `ACE_CHANGE_TOOL` | Tool change; `-1` unloads | `TOOL=<0-3\|-1>` |
 | `ACE_CHANGE_SPOOL` | Retract a slot's filament back into the ACE | `INDEX=<0-3>` |
 | `ACE_FEED` | Feed filament | `INDEX=<0-3> LENGTH=<mm> [SPEED=<mm/s>]` |
