@@ -1,319 +1,108 @@
-# ACE PRO for the Creality SPARKX i7 (fork of ACEPROK1Max)
+# ACE Pro for the Creality SPARKX i7
 
-This fork ports the Anycubic Color Engine Pro driver to the **Creality SPARKX i7**.
+A Klipper driver and configuration for using the **Anycubic Color Engine Pro (ACE Pro)**
+as the multi-colour unit on a **Creality SPARKX i7**, in place of Creality's CFS.
 
 > **Status: work in progress.** The driver and toolchanges (`T0`, `T1`, full unload) run on
-> Creality's own i7 firmware inside the [scribbler](https://github.com/destinal/scribbler)
-> emulator, against a fake ACE Pro. **Not yet tested on a real i7** — and a real ACE will
-> most likely not show up on a stock i7 at all, because its kernel has no `cdc_acm` USB
-> serial driver. Details, workarounds and test steps: **[docs/SPARKX_I7.md](docs/SPARKX_I7.md)**.
-
-What's new in this fork:
-
-| Path | What |
-|---|---|
-| `extras/ace.py` | Driver with fixes: `serial_override:` option; no crash on a Klipper disconnect before the ACE connects; ACE error replies no longer shut Klipper down |
-| `sparkx-i7/ace.cfg` | i7 config: shared filament sensor, `T0`–`T3` taken over from Creality's box module, Creality's cutter and purge spot |
-| `tools/fake_ace.py` | A fake ACE Pro (virtual serial port, same framing and methods) with fault injection, for testing without hardware |
-| `tools/ace_sensor_bridge.py` | Links the fake ACE to the emulated i7's filament sensor (scribbler) |
-| `tests/test_with_driver.py` | Runs `extras/ace.py` in a mock Klipper against the fake ACE (20 checks) |
-
-The original K1 Max documentation follows. Its `ace.cfg` and install steps are for the K1 series, not the i7.
-
----
-
-## ACE PRO K1 Max with CFS upgrade Kit - Anycubic Color Engine Pro Driver for K1 Max, K1 series and Klipper
-
-A comprehensive Klipper driver for the Anycubic Color Engine Pro multi-material unit, optimized for K1 Max with CFS upgrade kit and other Klipper-based 3D printers.
-
-## NOTE: DO NOT INSTALL THE CFS FIRMWARE THAT COMES WITH THE KIT.  THIS HAS NOT BEEN TESTED WITH THAT FIRMWARE.  ONLY USE THE NON-CFS FIRMWARE.
-
-I now have a K2 Plus with CFS and have been working with it.  I still have my K1 Max and ACE (and still use it) and will continue answering what questions come up or fixing any bugs
-that get found but won't be actively updating this.  I have the source code for the mainsail and fluidd configs if someone wants to work on improving them.
-
-## 📋 Table of Contents
-
-- [Credits](#-credits)
-- [Features](#-features)
-- [Hardware Requirements](#-hardware-requirements)
-- [Images](#images)
-- [Installation](#-installation)
-- [Pin Configuration](#pin-configuration)
-- [Commands Reference](#-commands-reference)
-- [Endless Spool Feature](#-endless-spool-feature)
-- [Inventory Management](#-inventory-management)
-- [Hardware Setup](#-hardware-setup)
-- [Contributing](#-contributing)
+> Creality's own i7 firmware (1.1.5.10) inside the [scribbler](https://github.com/destinal/scribbler)
+> emulator, against a fake ACE Pro. **Not yet tested on a real i7** — and a real ACE will most
+> likely not show up on a stock i7 at all, because its kernel has no `cdc_acm` USB serial
+> driver. Details, workarounds and test steps: **[docs/SPARKX_I7.md](docs/SPARKX_I7.md)**.
 
 ## 📜 Credits
 
-This project is based on excellent work from:
+This project builds on the work of others:
 
-- **[ACEResearch](https://github.com/printers-for-people/ACEResearch.git)** - Original ACE Pro research
-- **[DuckACE](https://github.com/utkabobr/DuckACE.git)** - Base driver implementation
-- **[BunnyAce](https://github.com/BlackFrogKok/BunnyACE)** - Base driver fork
-- **[ACEPROSV08](https://github.com/szkrisz/ACEPROSV08)** - Forked from
+- **[ACEPROK1Max](https://github.com/swilsonnc/ACEPROK1Max)** by swilsonnc — the driver, panels and docs this repository was forked from
+- **[ACEPROSV08](https://github.com/szkrisz/ACEPROSV08)** — which ACEPROK1Max was forked from
+- **[BunnyACE](https://github.com/BlackFrogKok/BunnyACE)** — base driver fork
+- **[DuckACE](https://github.com/utkabobr/DuckACE)** — base driver implementation
+- **[ACEResearch](https://github.com/printers-for-people/ACEResearch)** — the original ACE Pro protocol research ([PROTOCOL.md](PROTOCOL.md))
 
-## ✅ Features
+## 📁 What's here
 
-- **Multi-Material Support**: Full 4-slot filament management
-- **Endless Spool**: Automatic filament switching on runout
-- **Persistent State**: Settings and inventory saved across restarts
-- **Feed Assist**: Advanced filament feeding control
-- **Runout Detection**: Dual sensor runout detection system
-- **Inventory Tracking**: Material type, color, and temperature management
-- **Temperature Monitoring**: Ace chamber temp added to Temperatures panel
-- **Debug Tools**: Comprehensive diagnostic commands
-- **Seamless Integration**: Native Klipper integration
-- **Mainsail Panel**: optional Mainsail Panel for status and control
-- **Fluidd Panel**: optional Fluidd Panel for status and control
+| Path | What |
+|---|---|
+| `extras/ace.py` | The Klipper driver (goes in `klippy/extras/`). Changes from upstream: `serial_override:` option; no crash when Klipper disconnects before the ACE has connected; ACE error replies no longer shut Klipper down |
+| `extras/temperature_ace.py` | ACE dryer temperature as a Klipper temperature sensor (from upstream; not yet tried on the i7) |
+| `ace.cfg` | i7 configuration: driver settings, `T0`–`T3` (taken over from Creality's box module), cut/purge/heat macros using the i7's own cutter and purge spot |
+| `tools/fake_ace.py` | A fake ACE Pro on a virtual serial port (same framing, methods and errors), with commands to inject faults — for testing without hardware |
+| `tools/ace_sensor_bridge.py` | Links the fake ACE to the emulated i7's filament sensor in scribbler |
+| `tests/test_with_driver.py` | Runs `extras/ace.py` in a minimal mock of Klipper against the fake ACE (20 checks, incl. a full toolchange) |
+| `docs/SPARKX_I7.md` | Test results, the fixes, i7 specifics, the USB problem, slicer notes, to-do list, emulator set-up |
+| `PROTOCOL.md` | ACE Pro serial protocol notes (ACEResearch) |
+| `fluidd/`, `mainsail/`, `ace-dashboard/`, `moonraker/` | Status/control panels from upstream — not yet tried on the i7 |
 
-## 🔧 Hardware Requirements
+## 🚀 Getting started
 
-### Required Components
-- **Anycubic Color Engine Pro** multi-material unit
-- **Filament Sensors**: 
-  - Extruder sensor (at entrance of extruder)
-  - Toolhead sensor (before hotend at cutter)
-- **Hotend**: Compatible with filament cutting (recommended)
+There is no installer for the i7 yet. To try it in the emulator, follow
+**[docs/SPARKX_I7.md → Testing in the emulator](docs/SPARKX_I7.md#testing-in-the-emulator)**.
 
-### Recommended Hardware
-- **K1 Series CFS upgrade kit**: [K1 Series CFS upgrade Kit](https://a.co/d/8LgaJeT)
-- **Filament Splitter**: [BAMBULAB filament splitter](https://www.printables.com/model/1133951-v4-toolhead-ideal-for-mmu-for-sv08-and-any-voron-g)
+To run the offline test (any computer with Python 3 and pyserial):
 
-## Images
-<picture>
-  <a href="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/IMG_6935.jpeg" target=_new><img src="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/IMG_6935.jpeg" alt="" style="width:180px;"></a>
-  <a href="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/IMG_6936.jpeg" target=_new><img src="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/IMG_6936.jpeg" alt="" style="width:180px;"></a>
-  <a href="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/IMG_6937.jpeg" target=_new><img src="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/IMG_6937.jpeg" alt="" style="width:180px;"></a>
-  <a href="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/IMG_6938.jpeg" target=_new><img src="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/IMG_6938.jpeg" alt="" style="width:180px;"></a>
-  <a href="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/IMG_6939.jpeg" target=_new><img src="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/IMG_6939.jpeg" alt="" style="width:180px;"></a>
-  <a href="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/mainsail.png" target=_new><img src="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/mainsail.png" alt="" style="width:180px;"></a>
-  <a href="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/fluidd.png" target=_new><img src="https://github.com/swilsonnc/ACEPROK1Max/blob/master/img/fluidd.png" alt="" style="width:180px;"></a>
-</picture>
-
-## 📦 Installation
-
-### 1. Clone Repository
 ```bash
-cd ~
-git clone https://github.com/swilsonnc/ACEPROK1Max.git
+pip install pyserial
+python3 tests/test_with_driver.py
 ```
 
-### 2. Install
-```bash
-# Run install.sh
-./ACEPROK1Max/install.sh
-```
+## ✅ Driver features
 
-### 3. Update Printer Configuration
-Add near the top of your `printer.cfg` (preferably above the other [include] lines):
-```ini
-[include ace.cfg]
-```
-Add near the bottom of your `printer.cfg` to add the Ace Chamber temp to your Temperatures panel:
-```ini
-[temperature_ace]
+- 4-slot filament management, toolchanges with cutting
+- Endless spool (switch to a matching slot on runout)
+- Feed assist, dryer control
+- Persistent slot inventory and state (`save_variables`)
+- Diagnostics
 
-[temperature_sensor ace_chamber]
-sensor_type: temperature_ace
-min_temp: 0
-max_temp: 70
-```
-Comment out [filament_switch_sensor filament_sensor] section in printer.cfg
-```ini
-#[filament_switch_sensor filament_sensor]
-#pause_on_runout: false
-#switch_pin: !PC15
-#runout_gcode:
-#  {% if printer.extruder.can_extrude|lower == 'true' %}
-#    G91
-#    G0 E30 F600
-#    G90
-#  {% endif %}
-```
-Add in your `printer.cfg`for correct temperatures when purging and cutting:
-```ini
-[gcode_macro _GLOBAL_VARS]
-variable_extruder_target: 0.0
-gcode:
-```
-Add this near the top of your start_print macro under the initial {% set extruder_temp line
-```ini
-SET_GCODE_VARIABLE MACRO=_GLOBAL_VARS VARIABLE=extruder_target VALUE={params.EXTRUDER_TEMP}
-```
+## 🎯 Commands reference
 
-### Orca SLicer Settings
-I use Orca Slicer and you can refer to the images below for my settings for it.
-Pay special attention to the bed exclusion settings as these are very important or your extruder
-motor may contact the cutter piece or the purge bucket and break something.
-
-Make sure you setup multiple filaments in Orca.  Make sure when you are slicing a part that you 
-click the first layer on the right hand bar and select change filament.  That will set the
-current_extruder that your macro's will need in order to work correctly.
-
-You can also use the paint tool and paint the model with your loaded filaments and it will print it 
-that way.  Just make sure your colors and types match what is actually in the ace.
-
-If you use a different slicer you will have to figure out where these settings go on your own.
-
-<picture>
-    <a href="img/bed_exclusion.png" target=_new><img src="img/bed_exclusion.png" alt="" style="width:300px;"></a>
-    <a href="img/start_gcode.png" target=_new><img src="img/start_gcode.png" alt="" style="width:300px;"></a>
-    <a href="img/before_layer_change_gcode.png" target=_new><img src="img/before_layer_change_gcode.png" alt="" style="width:300px;"></a>
-    <a href="img/pause_gcode.png" target=_new><img src="img/pause_gcode.png" alt="" style="width:300px;"></a>
-    <a href="img/multimaterial.png" target=_new><img src="img/multimaterial.png" alt="" style="width:300px;"></a>
-    <a href="img/extruder.png" target=_new><img src="img/extruder.png" alt="" style="width:300px;"></a>
-</picture>
-
-### Pin-Configuration
-![Connector Pinout](/img/connector.png)
-
-Connect the ACE Pro to a regular USB port and configure the sensor pins according to your board layout.
-
-## 🎯 Commands Reference
-
-### Basic Operations
+### Basic operations
 | Command | Description | Parameters |
 |---------|-------------|------------|
-| `ACE_CHANGE_TOOL` | Manual tool change | `TOOL=<0-3\|-1>` |
-| `ACE_CHANGE_SPOOL` | Change spool (retract filament back to ACEPRO) | `INDEX=<0-3>` |
+| `T0` … `T3` | Change to that slot (on the i7, Creality's own versions stay available as `T100`–`T103`) | – |
+| `ACE_CHANGE_TOOL` | Tool change; `-1` unloads | `TOOL=<0-3\|-1>` |
+| `ACE_CHANGE_SPOOL` | Retract a slot's filament back into the ACE | `INDEX=<0-3>` |
 | `ACE_FEED` | Feed filament | `INDEX=<0-3> LENGTH=<mm> [SPEED=<mm/s>]` |
 | `ACE_RETRACT` | Retract filament | `INDEX=<0-3> LENGTH=<mm> [SPEED=<mm/s>]` |
-| `ACE_GET_CURRENT_INDEX` | Get current slot | Returns: `-1, 0, 1, 2, 3` |
+| `ACE_GET_CURRENT_INDEX` | Currently loaded slot | Returns `-1, 0, 1, 2, 3` |
 
-### Feed Assist
+### Feed assist
 | Command | Description | Parameters |
 |---------|-------------|------------|
 | `ACE_ENABLE_FEED_ASSIST` | Enable feed assist | `INDEX=<0-3>` |
-| `ACE_DISABLE_FEED_ASSIST` | Disable feed assist | `INDEX=<0-3>` |
+| `ACE_DISABLE_FEED_ASSIST` | Disable feed assist | `[INDEX=<0-3>]` |
 
-### Inventory Management
+### Inventory
 | Command | Description | Parameters |
 |---------|-------------|------------|
-| `ACE_SET_SLOT` | Set slot info | `INDEX=<0-3> COLOR=<R,G,B> MATERIAL=<name> TEMP=<°C>` |
+| `ACE_SET_SLOT` | Set slot info | `INDEX=<0-3> COLOR=<R,G,B> TYPE=<material> TEMP=<°C> [SKU=] [RFID=]` |
 | `ACE_SET_SLOT` | Set slot empty | `INDEX=<0-3> EMPTY=1` |
-| `ACE_QUERY_SLOTS` | Get all slots | Returns JSON |
-| `ACE_SAVE_INVENTORY` | Save inventory | Manual save trigger |
+| `ACE_QUERY_SLOTS` | Show all slots | – |
+| `ACE_SAVE_INVENTORY` | Save inventory now | – |
+| `ACE_FILAMENT_INFO` | Ask the ACE about a slot's spool | `INDEX=<0-3>` |
 
-### Endless Spool
+### Endless spool
 | Command | Description |
 |---------|-------------|
 | `ACE_ENABLE_ENDLESS_SPOOL` | Enable endless spool |
 | `ACE_DISABLE_ENDLESS_SPOOL` | Disable endless spool |
 | `ACE_ENDLESS_SPOOL_STATUS` | Show endless spool status |
 
+When enabled, a runout switches to the next ready slot with the same material type
+(preferring the same colour); with no such slot the print pauses.
+
+### Dryer
+| Command | Description | Parameters |
+|---------|-------------|------------|
+| `ACE_START_DRYING` | Start the dryer | `TEMP=<°C> [DURATION=<minutes>]` |
+| `ACE_STOP_DRYING` | Stop the dryer | – |
+
 ### Diagnostics
 | Command | Description |
 |---------|-------------|
-| `ACE_TEST_RUNOUT_SENSOR` | Test sensor states |
-| `ACE_DEBUG` | Debug ACE communication |
-| `ACE_GET_CURRENT_INDEX` | Get currently loaded slot index |
-
-### Dryer Control
-| Command | Description | Parameters |
-|---------|-------------|------------|
-| `ACE_START_DRYING` | Start dryer | `TEMP=<°C> [DURATION=<minutes>]` |
-| `ACE_STOP_DRYING` | Stop dryer | - |
-
-## 🔄 Endless Spool Feature
-
-The endless spool feature automatically switches to the next available filament slot when runout is detected, enabling continuous printing across multiple spools.
-
-### How It Works
-1. **Runout Detection** → Immediate response (no delay)
-2. **Disable Feed Assist** → Stop feeding from empty slot
-3. **Switch Filament** → Feed from next available slot
-4. **Enable Feed Assist** → Resume normal operation
-5. **Update State** → Save new slot index
-6. **Continue Printing** → Seamless continuation
-
-### Enable/Disable
-```gcode
-# Enable endless spool
-ACE_ENABLE_ENDLESS_SPOOL
-
-# Disable endless spool
-ACE_DISABLE_ENDLESS_SPOOL
-
-# Check status
-ACE_ENDLESS_SPOOL_STATUS
-```
-
-### Behavior
-- **Enabled**: Automatic switching on runout
-- **Disabled**: Print pauses on runout (standard behavior)
-- **No Available Slots**: Print pauses automatically
-
-## 📊 Inventory Management
-
-Track filament materials, colors, and printing temperatures for each slot.
-
-### Set Slot Information
-```gcode
-# Set slot with filament
-ACE_SET_SLOT INDEX=0 COLOR=255,0,0 MATERIAL=PLA TEMP=210
-
-# Set slot as empty
-ACE_SET_SLOT INDEX=1 EMPTY=1
-```
-
-### Query Inventory
-```gcode
-# Get all slots as JSON
-ACE_QUERY_SLOTS
-
-# Example response:
-# [
-#   {"status": "ready", "color": [255,0,0], "material": "PLA", "temp": 210},
-#   {"status": "empty", "color": [0,0,0], "material": "", "temp": 0},
-#   {"status": "ready", "color": [0,255,0], "material": "PETG", "temp": 240},
-#   {"status": "empty", "color": [0,0,0], "material": "", "temp": 0}
-# ]
-```
-
-### Persistent Storage
-- Inventory is automatically saved to Klipper's `save_variables`
-- Restored on restart
-- Manual save: `ACE_SAVE_INVENTORY`
-
-## 🔌 Hardware Setup
-
-### Sensor Installation
-1. **Extruder Sensor**: The first sensor in the extruder  
-2. **Toolhead Sensor**: The bottom sensor in the extruder at the cutter
-3. **Wiring**: Connect sensors to toolhead board in spots designated in cfs upgrade kit instructions
-
-### USB Connection
-Connect the ACE Pro unit to your printer's host computer via USB. The driver will automatically detect the device.
-
-### Splitter Configuration
-Use a BAMBULAB-compatible filament splitter for optimal performance with the ACE Pro system or any good smooth printable splitter.
-I am using this one and it has never failed me once.  [4-in-1 PTFE adapter](https://www.printables.com/model/808136-4-in-1-ptfe-adapter)
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit issues, feature requests, or pull requests.
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/H2H81W6DLY)
-
-### Development Setup
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test thoroughly
-5. Submit a pull request
+| `ACE_STATUS` | The ACE's raw status |
+| `ACE_TEST_RUNOUT_SENSOR` | Show sensor states |
+| `ACE_DEBUG` | Send a raw request: `METHOD=<name> [PARAMS=<json>]` |
 
 ## 📄 License
 
-This project is licensed under the same terms as the original projects it's based on.
-
----
-
-**⚠️ Note**: This is a work-in-progress driver. Please test thoroughly and report any issues you encounter.
-
-
-
-
-
-
+GPL-3.0, as the projects it is based on — see [LICENSE](LICENSE).

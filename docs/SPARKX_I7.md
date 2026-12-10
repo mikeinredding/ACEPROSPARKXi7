@@ -43,7 +43,7 @@ ACE disconnects), and anything on real hardware.
 `tests/test_with_driver.py` loads the real `extras/ace.py` in a minimal mock of
 Klipper and runs it against the fake ACE (20 checks, incl. a full toolchange).
 
-## i7 specifics (`sparkx-i7/ace.cfg`)
+## i7 specifics (`ace.cfg`)
 
 - **One filament sensor.** The i7 has a single sensor just before the extruder
   gears, `!nozzle_mcu:PA1` (`[filament_switch_sensor filament_sensor]`). The
@@ -134,7 +134,7 @@ alias scribbler=~/scribbler/squashfs-root/usr/bin/scribbler
    scribbler adb i7-ace 'cp /tmp/ace.py /usr/share/klipper/klippy/extras/ace.py'
    scribbler adb i7-ace '(trap "" HUP; exec python3 /tmp/fake_ace.py --no-console --link /tmp/ttyACE0 --slot 0:PLA:255,0,0 --slot 1:PETG:0,0,255 --slot 2:PLA:255,255,255 --state-file /tmp/fake_ace_state.json) </dev/null >/tmp/fake_ace.log 2>&1 &'
    ```
-3. Config: push `sparkx-i7/ace.cfg` to `/mnt/UDISK/printer_data/config/`, add
+3. Config: push `ace.cfg` to `/mnt/UDISK/printer_data/config/`, add
    `nozzle_mcu:PA1` to `[duplicate_pin_override]`, add `[include ace.cfg]` just
    above the SAVE_CONFIG block, `touch ace_vars.cfg`, then
    `/etc/init.d/klipper restart` (a `FIRMWARE_RESTART` keeps the old `ace.py`
