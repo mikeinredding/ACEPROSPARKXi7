@@ -1,4 +1,28 @@
-# ACE PRO K1 Max with CFS upgrade Kit - Anycubic Color Engine Pro Driver for K1 Max, K1 series and Klipper
+# ACE PRO for the Creality SPARKX i7 (fork of ACEPROK1Max)
+
+This fork ports the Anycubic Color Engine Pro driver to the **Creality SPARKX i7**.
+
+> **Status: work in progress.** The driver and toolchanges (`T0`, `T1`, full unload) run on
+> Creality's own i7 firmware inside the [scribbler](https://github.com/destinal/scribbler)
+> emulator, against a fake ACE Pro. **Not yet tested on a real i7** — and a real ACE will
+> most likely not show up on a stock i7 at all, because its kernel has no `cdc_acm` USB
+> serial driver. Details, workarounds and test steps: **[docs/SPARKX_I7.md](docs/SPARKX_I7.md)**.
+
+What's new in this fork:
+
+| Path | What |
+|---|---|
+| `extras/ace.py` | Driver with fixes: `serial_override:` option; no crash on a Klipper disconnect before the ACE connects; ACE error replies no longer shut Klipper down |
+| `sparkx-i7/ace.cfg` | i7 config: shared filament sensor, `T0`–`T3` taken over from Creality's box module, Creality's cutter and purge spot |
+| `tools/fake_ace.py` | A fake ACE Pro (virtual serial port, same framing and methods) with fault injection, for testing without hardware |
+| `tools/ace_sensor_bridge.py` | Links the fake ACE to the emulated i7's filament sensor (scribbler) |
+| `tests/test_with_driver.py` | Runs `extras/ace.py` in a mock Klipper against the fake ACE (20 checks) |
+
+The original K1 Max documentation follows. Its `ace.cfg` and install steps are for the K1 series, not the i7.
+
+---
+
+## ACE PRO K1 Max with CFS upgrade Kit - Anycubic Color Engine Pro Driver for K1 Max, K1 series and Klipper
 
 A comprehensive Klipper driver for the Anycubic Color Engine Pro multi-material unit, optimized for K1 Max with CFS upgrade kit and other Klipper-based 3D printers.
 

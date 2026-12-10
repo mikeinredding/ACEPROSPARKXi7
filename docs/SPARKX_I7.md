@@ -1,0 +1,148 @@
+# ACE Pro on the Creality SPARKX i7
+
+Status: **working in an emulator, not yet on a real i7.** Everything below was
+run on Creality's own i7 firmware (1.1.5.10) inside
+[scribbler](https://github.com/destinal/scribbler), with a fake ACE Pro
+(`tools/fake_ace.py`) standing in for the real one.
+
+## What has been shown to work (emulated i7, fake ACE)
+
+| Test | Result |
+|---|---|
+| Driver loads in Creality's Klipper (Python 3.9, pyserial 3.4 already present) | ✅ |
+| Connects, `get_info`, status polling | ✅ |
+| `ACE_STATUS`, `ACE_FILAMENT_INFO`, `ACE_FEED`, `ACE_RETRACT` | ✅ |
+| Feed assist on/off, dryer start/stop | ✅ |
+| ACE error reply (feed from an empty slot) | ✅ reported as `!! ACE Error: ...`, Klipper keeps running (was a shutdown, see fixes) |
+| Klipper restart / MCU config reset before the ACE has connected | ✅ (was a crash, see fixes) |
+| `T0` from nothing loaded: home, heat, cut, 500 mm feed, sensor, push to nozzle, purge | ✅ ~4.5 min incl. homing and heating |
+| `T1` from `T0`: cut with Creality's cutter, unload until the sensor clears, park, load slot 1, purge | ✅ ~2 min |
+| `ACE_CHANGE_TOOL TOOL=-1` (full unload) | ✅ |
+
+Not yet tested: a sliced multi-colour job, endless spool, fault cases (jams,
+ACE disconnects), and anything on real hardware.
+
+## Fixes made to `extras/ace.py`
+
+1. **`serial_override:`** - new option: open this exact port instead of
+   auto-detecting one whose USB description contains "ACE". Needed for the
+   emulator's virtual port, and likely on a real i7 (see USB below).
+2. **Disconnect before connect crashed Klipper.** Klipper disconnects during
+   startup when it resets an MCU after a config change; the driver tried to
+   close a serial port it had never opened (`'NoneType' object has no
+   attribute 'close'`) and Klipper got stuck in `startup`. Now it only closes
+   and unregisters what exists.
+3. **Any ACE error reply shut Klipper down.** The reply callbacks raise on a
+   non-zero `code`; they run inside Klipper's reactor, where an uncaught
+   exception is fatal (`Klipper state: Shutdown`). On a real printer that would
+   be any jam/empty-slot/refused-dryer reply, mid-print included. Now the error
+   is shown as `!! ACE Error: ...` and the driver carries on (no 2 s stall).
+4. `name is "..."` string comparisons replaced by `==` (Python warning; no
+   behaviour change).
+
+`tests/test_with_driver.py` loads the real `extras/ace.py` in a minimal mock of
+Klipper and runs it against the fake ACE (20 checks, incl. a full toolchange).
+
+## i7 specifics (`sparkx-i7/ace.cfg`)
+
+- **One filament sensor.** The i7 has a single sensor just before the extruder
+  gears, `!nozzle_mcu:PA1` (`[filament_switch_sensor filament_sensor]`). The
+  driver wants three; all three share it. Sharing a pin needs it in the
+  **existing** `[duplicate_pin_override]` in `printer.cfg` (a second section
+  would replace Creality's list):
+  `pins: PA8,...,PA11,nozzle_mcu:PA1`
+- **Include order.** `[include ace.cfg]` must come **after**
+  `[duplicate_pin_override]` (the i7's is around line 300), e.g. just above the
+  `#*# <---------------------- SAVE_CONFIG` block.
+- **`[save_variables]`** does not exist on the i7; `ace.cfg` adds it.
+- **`T0`-`T3` are already registered by Creality's box (CFS) module** (without
+  help text, so they don't show in command lists). `ace.cfg` takes them over
+  with `rename_existing: T100`-`T103` (Klipper only allows renaming a
+  letter+number command to another letter+number name). With this, the CFS and
+  the ACE can't be used on the same printer.
+- **Cutting** reuses Creality's own `BOX_MOVE_TO_CUT` (as their `DO_CUT` macro
+  does), so the self-check's calibrated `cut_pos_x` is used.
+- **Purge** uses Creality's `PRINTER_PARAM` `extrude_position` / `max_y_position`.
+- **Lengths** (`toolchange_load_length: 500`, sensor at ~450 mm,
+  `toolchange_retract_length: 100`) are placeholders - measure on the real
+  printer. Parking must leave the tip **behind the point where the four tubes
+  join**, or the next colour can't pass.
+
+## The USB problem on a real i7
+
+The ACE is a USB CDC-ACM device, **ID `28e9:018a`, product "ACE"** (seen on a
+K1, where `cdc_acm` gives `/dev/ttyACM0`: interface 0 class `02`, interface 1
+class `0a`).
+
+The i7's stock kernel (5.4.61) is built **without `cdc_acm`**
+(`# CONFIG_USB_ACM is not set`). Built in: `ch341`, `usbserial_generic`, and
+`usbfs`. So a plugged-in ACE will most likely get **no serial port**.
+
+Options, easiest first (none tried yet):
+
+1. **Generic USB-serial driver**, at every boot:
+   `echo 28e9 018a > /sys/bus/usb-serial/drivers/generic/new_id`.
+   It may create a port per interface (both named "ACE"; only the data one,
+   interface `1.1`, works) - set `serial_override:` to that one. It does not
+   send CDC line-coding/DTR; unknown whether the ACE needs them.
+2. **Talk to the ACE over usbfs from Python** (pyusb or raw ioctls), replacing
+   the driver's serial layer. No kernel driver needed; survives firmware updates.
+3. **Build `cdc-acm.ko`** for Creality's exact kernel (needs matching source).
+
+The emulated i7 runs Creality's real kernel, so option 1 could be tried there
+with a real ACE passed through (usbipd-win -> WSL -> scribbler).
+
+## Slicing
+
+Creality Print's / OrcaSlicer's i7 profile (from Creality Print 7.1) drives
+colour changes with Creality's CFS command `M8200` (`P`, `R`, `C`, `L`, `O`)
+around `T[next_extruder]`, and `START_PRINT` also calls `M8200 P`. With no CFS
+these will most likely fail. Plan (not done yet): override `M8200` with a no-op
+(`rename_existing: M8201`) so `T[n]` does the whole change, reduce
+`_ACE_POST_TOOLCHANGE`'s purge (the slicer flushes after `T[n]`), and start
+multi-colour jobs from Fluidd rather than Creality Print's Send. Single-colour
+jobs are unaffected.
+
+## Known issues / to do
+
+- **No timeout on the unload loop** (`while extruder_sensor present: ...`) or on
+  the wait for the sensor while loading - a stuck filament loops forever.
+- The fake ACE does not yet copy two behaviours from `PROTOCOL.md`: reconnect
+  after 3 s without a complete frame, and freezing on frames over 1024 bytes.
+- `M8200` shim and a real sliced multi-colour test.
+
+## Testing in the emulator
+
+Set-up used (Windows 11 + WSL2 Ubuntu 24.04, scribbler 0.1.24 AppImage):
+
+```bash
+# scribbler in WSL (unpacked: the AppImage needs FUSE otherwise)
+./scribbler-*.AppImage --appimage-extract
+sudo apt install -y libopengl0 libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 \
+  libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 \
+  libfontconfig1 libdbus-1-3 libxcb-xinerama0 libsm6 libice6
+# the window: X11 + software GL (the package has no Wayland EGL plugin)
+QT_QPA_PLATFORM=xcb LIBGL_ALWAYS_SOFTWARE=1 ./squashfs-root/AppRun
+alias scribbler=~/scribbler/squashfs-root/usr/bin/scribbler
+```
+
+1. Build the golden printer (wizard: SPARKX i7, recipe `sparkx-stock`, Shell on),
+   then `scribbler create i7-ace from=sparkx-i7-stock` and start it.
+2. Copy files in and start the fake ACE (the i7 has no `nohup`):
+   ```bash
+   scribbler push i7-ace tools/fake_ace.py extras/ace.py /tmp/
+   scribbler adb i7-ace 'cp /tmp/ace.py /usr/share/klipper/klippy/extras/ace.py'
+   scribbler adb i7-ace '(trap "" HUP; exec python3 /tmp/fake_ace.py --no-console --link /tmp/ttyACE0 --slot 0:PLA:255,0,0 --slot 1:PETG:0,0,255 --slot 2:PLA:255,255,255 --state-file /tmp/fake_ace_state.json) </dev/null >/tmp/fake_ace.log 2>&1 &'
+   ```
+3. Config: push `sparkx-i7/ace.cfg` to `/mnt/UDISK/printer_data/config/`, add
+   `nozzle_mcu:PA1` to `[duplicate_pin_override]`, add `[include ace.cfg]` just
+   above the SAVE_CONFIG block, `touch ace_vars.cfg`, then
+   `/etc/init.d/klipper restart` (a `FIRMWARE_RESTART` keeps the old `ace.py`
+   in memory).
+4. In WSL, link the fake ACE to the i7's filament sensor and leave it running:
+   `python3 tools/ace_sensor_bridge.py i7-ace 450`
+5. Fluidd is at the launcher's web port (`scribbler status i7-ace`,
+   `"web_port"`), e.g. http://127.0.0.1:8407/. Try `ACE_STATUS`, `T0`, `T1`,
+   `ACE_CHANGE_TOOL TOOL=-1`. The ACE's side: `scribbler adb i7-ace 'tail /tmp/fake_ace.log'`.
+
+`/tmp` is cleared when the emulated printer restarts: start the fake ACE again.
